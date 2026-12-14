@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Motorsound</title>
+<meta name="claude:search" content="Mobile Web-App, die Motorgeräusche in Echtzeit synthetisiert. Gas wird per Pedalfläche, über die Neigung des Handys oder im Auto über GPS-Geschwindigkeit und Beschleunigungssensor gesteuert. Dunkles Cockpit mit großem Drehzahlmesser, Gangsimulation und Motorauswahl (Vierzylinder, Sechszylinder, V8, Einzylinder). Ähnlich einer Engine-Sound-Simulator-App.">
+<meta name="theme-color" content="#0c0e11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Motorsound">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0e11;--panel:#161a20;--line:#272d36;--ink:#f1f2f4;--mute:#9aa3af;--acc:#ff3b2f;--cool:#7cc4ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+h1,b,#start{font-family:'Barlow Condensed',Barlow,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<main>
+<style>
+main{max-width:1100px;margin:0 auto;padding:12px 16px 24px;display:grid;gap:18px}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;padding-top:28px;gap:32px}}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{font-size:36px;line-height:1.05;margin:0;font-weight:700}
+#eng-name{color:var(--mute);font-size:15px}
+.gauge{aspect-ratio:1;max-height:60vh;margin:4px auto 0;width:100%}
+#tach{width:100%;height:100%;display:block}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.read div{background:var(--panel);border-radius:12px;padding:8px 12px}
+.read b{display:block;font-size:32px;line-height:1.1;font-weight:600}
+.read span{font-size:13px;color:var(--mute)}
+</style>
+<section>
+<header><h1>Motorsound</h1><span id="eng-name"></span></header>
+<div class="gauge"><svg id="tach" viewBox="0 0 300 300" role="img" aria-label="Drehzahlmesser"></svg></div>
+<div class="read">
+<div><b id="kmh">0</b><span>km/h</span></div>
+<div><b id="gear">1</b><span>Gang</span></div>
+<div><b id="load">0 %</b><span>Last</span></div>
+</div>
+</section>
+
+<style>
+.ctl{display:grid;gap:16px}
+#start{height:58px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:24px;font-weight:700}
+#start.on{background:var(--panel);border:1px solid var(--line)}
+.lbl{font-size:13px;color:var(--mute);margin:0 0 6px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:44px;border:0;border-radius:9px;background:none;font-weight:600;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:none;font-weight:600}
+.chips button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+#pedal{position:relative;height:150px;border-radius:16px;background:var(--panel);border:1px solid var(--line);overflow:hidden;touch-action:none;display:grid;place-items:center;font:600 20px 'Barlow Condensed',sans-serif;color:var(--mute)}
+#pedal i{position:absolute;inset:auto 0 0 0;height:calc(var(--p,0)*100%);background:linear-gradient(to top,#ff3b2f,#ff7a3d)}
+#pedal span{position:relative}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.row button:disabled,.seg.off{opacity:.4}
+input[type=range]{flex:1;accent-color:var(--acc);height:44px}
+.hint{font-size:14px;color:var(--mute);margin:0}
+#status{font-size:14px;color:var(--mute);background:var(--panel);border-radius:12px;padding:10px 12px;margin:0}
+#status.warn{color:#ffb4a8}
+</style>
+<section class="ctl">
+<button id="start">Motor starten</button>
+<div><p class="lbl">Steuerung</p><div class="seg" id="modes"></div></div>
+<p class="hint" id="hint"></p>
+<div id="pedal"><i></i><span>Gaspedal – drücken &amp; halten</span></div>
+<div><p class="lbl">Motor</p><div class="chips" id="engines"></div></div>
+<div><p class="lbl">Schaltprogramm</p><div class="seg" id="progs"></div></div>
+<div class="row"><button id="cal">Nullpunkt setzen</button><button id="gbx">Getriebe: Automatik</button></div>
+<div class="row"><span class="hint">Lautstärke</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="Lautstärke"></div>
+<p id="status">Tippe auf „Motor starten“.</p>
+</section>
+</main>
+
+<style>
+footer{max-width:1100px;margin:0 auto;padding:0 16px 32px;color:var(--mute);font-size:14px}
+footer p{margin:0 0 6px;max-width:70ch}
+</style>
+<footer>
+<p>Sensoren (Neigung, Beschleunigung, GPS) liefern nur Daten, wenn die Seite direkt im Browser über HTTPS geöffnet ist. In eingebetteten Vorschauen funktioniert nur das Pedal.</p>
+<p>iPhone: Stummschalter aus, sonst bleibt der Ton evtl. stumm. Über „Zum Home-Bildschirm“ läuft die Seite wie eine App.</p>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const ENG=[
+ {id:'r4',name:'Reihen-4',cyl:4,idle:850,red:6800,irr:.14,tone:.95,resp:1.1},
+ {id:'r6',name:'Reihen-6',cyl:6,idle:750,red:7200,irr:.06,tone:1.15,resp:1},
+ {id:'v8',name:'V8',cyl:8,idle:680,red:6500,irr:.6,tone:.8,resp:.85},
+ {id:'e1',name:'Einzylinder',cyl:1,idle:1250,red:9000,irr:0,tone:.75,resp:1.6}];
+const MODES=[
+ {id:'pedal',name:'Pedal',hint:'Pedalfläche drücken: je höher der Finger, desto mehr Gas. Am Computer: Leertaste oder Pfeil hoch.'},
+ {id:'tilt',name:'Neigung',hint:'Handy hochkant halten, „Nullpunkt setzen“, dann Oberkante nach vorn kippen = Gas, zu dir kippen = Bremse.'},
+ {id:'car',name:'Im Auto',hint:'Handy fest in die Halterung, Ausrichtung egal. Beim Anfahren und Bremsen lernt die App die Fahrtrichtung. Nach dem Umstecken „Nullpunkt setzen“. Nur als Beifahrer bedienen.'}];
+// Schaltprogramme: Hochschalten bei wenig Gas (U/min), bei Vollgas (Anteil Begrenzer), Verlauf; Runterschalten ebenso
+const PROG=[
+ {id:'eco',name:'Eco',u0:1700,uF:.85,uX:1.8,d0:1050,dF:.45,dX:1.6},
+ {id:'normal',name:'Normal',u0:1900,uF:.96,uX:1.4,d0:1150,dF:.55,dX:1.3},
+ {id:'sport',name:'Sport',u0:2600,uF:.98,uX:1,d0:1600,dF:.65,dX:1}];
+let P=PROG[1];try{P=PROG.find(x=>x.id===localStorage.getItem('motorsound.prog'))||P}catch(e){}
+const K=[0,125,75,52,40,32,27],A=[0,4.2,2.9,2.1,1.6,1.2,.95];
+let E=ENG[0],mode='pedal',auto=true,on=false,tmax=8;
+let rpm=0,v=0,gear=1,shiftT=0,cutT=0,thr=0,pedal=0,key=0,liftT=9,popT=0;
+const tilt={b:null,b0:null,t:0},mot={mag:0,g:null,t:0},gps={v:null,prev:null,dv:0,t:0,id:null};
+let ac,osc,oG,pre,post,lp,nbp,nG,master,nbuf,wl=null,needle,rpmT;
+
+function ui(){
+ $('modes').innerHTML=MODES.map(m=>`<button data-m="${m.id}" aria-pressed="${m.id===mode}">${m.name}</button>`).join('');
+ $('progs').innerHTML=PROG.map(x=>`<button data-p="${x.id}" aria-pressed="${x===P}">${x.name}</button>`).join('');
+ $('engines').innerHTML=ENG.map(e=>`<button data-e="${e.id}" aria-pressed="${e===E}">${e.name}</button>`).join('');
+ $('hint').textContent=MODES.find(m=>m.id===mode).hint;
+ $('eng-name').textContent=E.name+' · Begrenzer '+E.red.toLocaleString('de-DE')+' U/min';
+ $('gbx').textContent='Getriebe: '+(auto?'Automatik':'Leerlauf');
+ $('gbx').disabled=mode==='car';
+ $('progs').classList.toggle('off',!auto&&mode!=='car');
+}
+
+function tach(){
+ tmax=Math.ceil(E.red/1000)+1;
+ const cx=150,cy=150,r=130,a0=-225,sw=270,max=tmax;
+ const P=(x,rr)=>{const a=(a0+sw*x/max)*Math.PI/180;return[(cx+rr*Math.cos(a)).toFixed(1),(cy+rr*Math.sin(a)).toFixed(1)]};
+ const arc=(x1,x2,rr)=>{const[a,b]=P(x1,rr),[c,d]=P(x2,rr);return`M${a} ${b}A${rr} ${rr} 0 ${sw*(x2-x1)/max>180?1:0} 1 ${c} ${d}`};
+ let s=`<path d="${arc(0,max,r)}" fill="none" stroke="#272d36" stroke-width="10" stroke-linecap="round"/>`+
+  `<path d="${arc(E.red/1000,max,r)}" fill="none" stroke="#ff3b2f" stroke-width="10"/>`;
+ for(let i=0;i<=max*2;i++){
+  const x=i/2,maj=i%2===0,[x1,y1]=P(x,r-9),[x2,y2]=P(x,r-(maj?25:17)),red=x>=E.red/1000;
+  s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${red?'#ff3b2f':maj?'#f1f2f4':'#6b7380'}" stroke-width="${maj?3:2}"/>`;
+  if(maj){const[tx,ty]=P(x,r-44);s+=`<text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif" font-weight="600" font-size="21" fill="${red?'#ff3b2f':'#f1f2f4'}">${x}</text>`}
+ }
+ const[nx,ny]=P(0,r-14);
+ s+=`<text x="150" y="104" text-anchor="middle" font-family="Barlow,sans-serif" font-size="12" fill="#9aa3af">× 1000 U/min</text>`+
+  `<text id="rpmT" x="150" y="212" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="40" fill="#f1f2f4">0</text>`+
+  `<text x="150" y="234" text-anchor="middle" font-family="Barlow,sans-serif" font-size="12" fill="#9aa3af">U/min</text>`+
+  `<g id="needle"><line x1="150" y1="150" x2="${nx}" y2="${ny}" stroke="#ff3b2f" stroke-width="4" stroke-linecap="round"/></g>`+
+  `<circle cx="150" cy="150" r="11" fill="#161a20" stroke="#ff3b2f" stroke-width="3"/>`;
+ $('tach').innerHTML=s;needle=$('needle');rpmT=$('rpmT');
+}
+
+function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function curve(k){const n=1024,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(k*x)/Math.tanh(k)}return c}
+// Eine Periode = ein Arbeitsspiel (2 Kurbelumdrehungen). Zündharmonische = Vielfache der Zylinderzahl.
+function wave(e){
+ const N=96,re=new Float32Array(N+1),im=new Float32Array(N+1),R=rng(e.cyl*977+e.red);
+ for(let n=1;n<=N;n++){
+  let a;
+  if(n%e.cyl===0){const m=n/e.cyl;a=Math.pow(m,-e.tone)*(1+.6*Math.exp(-((m-3)**2)/3))}
+  else a=e.irr*R()/Math.sqrt(n);
+  const p=R()*6.283;re[n]=a*Math.cos(p);im[n]=a*Math.sin(p);
+ }
+ return ac.createPeriodicWave(re,im);
+}
+function audio(){
+ ac=new (window.AudioContext||window.webkitAudioContext)();
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ master=ac.createGain();master.gain.value=0;
+ const comp=ac.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;
+ master.connect(comp);comp.connect(ac.destination);
+ osc=ac.createOscillator();osc.setPeriodicWave(wave(E));osc.frequency.value=5;
+ oG=ac.createGain();oG.gain.value=0;
+ pre=ac.createGain();const sh=ac.createWaveShaper();sh.curve=curve(2.5);sh.oversample='2x';
+ post=ac.createGain();post.gain.value=.5;
+ lp=ac.createBiquadFilter();lp.type='lowpass';lp.Q.value=1.1;lp.frequency.value=900;
+ const body=ac.createBiquadFilter();body.type='peaking';body.frequency.value=110;body.gain.value=7;body.Q.value=.9;
+ osc.connect(oG);oG.connect(pre);pre.connect(sh);sh.connect(post);post.connect(lp);lp.connect(body);body.connect(master);
+ nbuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=nbuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const nz=ac.createBufferSource();nz.buffer=nbuf;nz.loop=true;
+ nbp=ac.createBiquadFilter();nbp.type='bandpass';nbp.Q.value=1.4;nG=ac.createGain();nG.gain.value=0;
+ nz.connect(nbp);nbp.connect(nG);nG.connect(master);
+ osc.start();nz.start();
+}
+function pop(){
+ const s=ac.createBufferSource();s.buffer=nbuf;
+ const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=700+Math.random()*1600;f.Q.value=2;
+ const g=ac.createGain(),t=ac.currentTime;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.4+Math.random()*.6,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.05+Math.random()*.06);
+ s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*1.5,.13);
+}
+
+function say(t,warn){const s=$('status');s.textContent=t;s.className=warn?'warn':''}
+async function wake(){try{wl=await navigator.wakeLock?.request('screen')}catch(e){}}
+
+async function start(){
+ if(on){stop();return}
+ if(!ac)audio();
+ const r=ac.resume();
+ const perms=[];
+ try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)perms.push(DeviceMotionEvent.requestPermission())}catch(e){}
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)perms.push(DeviceOrientationEvent.requestPermission())}catch(e){}
+ try{await r}catch(e){}
+ const res=await Promise.allSettled(perms);
+ if(res.some(x=>x.status==='rejected'||x.value==='denied'))say('Bewegungssensoren nicht freigegeben – Pedal funktioniert trotzdem.',1);
+ else say('Motor läuft.');
+ on=true;rpm=Math.max(rpm,200);
+ master.gain.setTargetAtTime(+$('vol').value,ac.currentTime,.05);
+ if(mode==='car')startGps();
+ wake();
+ $('start').textContent='Motor aus';$('start').classList.add('on');
+}
+function stop(){
+ on=false;stopGps();
+ if(ac){master.gain.setTargetAtTime(0,ac.currentTime,.4);setTimeout(()=>{if(!on)ac.suspend()},1800)}
+ try{wl&&wl.release()}catch(e){}wl=null;
+ $('start').textContent='Motor starten';$('start').classList.remove('on');say('Motor aus.');
+}
+
+// FUSION START – Sensorfusion GPS + Beschleunigungssensor (Halterung beliebig ausgerichtet)
+// 1) Schwerkraftrichtung schätzen, 2) Beschleunigung in die Fahrbahnebene projizieren,
+// 3) Fahrtrichtung im Handy lernen (Korrelation mit GPS-Geschwindigkeitsänderung),
+// 4) Längsbeschleunigung mit Vorzeichen, 5) Komplementärfilter: v integrieren, mit GPS korrigieren (inkl. Offset).
+const fus={g:null,S:[0,0,0],W:0,n:0,ready:false,along:0,v:0,bias:0,hs:[0,0,0],hn:0,last:0,hist:[]};
+const GPS_LAG=.6; // typische Verzögerung der GPS-Geschwindigkeit (s)
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const nrm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]};
+function fusReset(){Object.assign(fus,{g:null,S:[0,0,0],W:0,n:0,ready:false,along:0,bias:0,hs:[0,0,0],hn:0,last:0,hist:[]})}
+function fusMotion(G,L,now){ // G: inkl. Schwerkraft, L: ohne Schwerkraft oder null (m/s²)
+ if(!L)return; // ohne Schwerkraft-bereinigte Beschleunigung keine Fusion (Fallback: alte Methode)
+ const gv=[G[0]-L[0],G[1]-L[1],G[2]-L[2]];fus.g=fus.g?fus.g.map((o,i)=>o*.9+gv[i]*.1):gv;
+ const u=nrm(fus.g),k=dot(L,u),h=[L[0]-k*u[0],L[1]-k*u[1],L[2]-k*u[2]];
+ fus.hs[0]+=h[0];fus.hs[1]+=h[1];fus.hs[2]+=h[2];fus.hn++;
+ const dt=fus.last?Math.min(.1,(now-fus.last)/1000):0;fus.last=now;
+ if(fus.n>0){const kf=dot(fus.S,u),f=nrm([fus.S[0]-kf*u[0],fus.S[1]-kf*u[1],fus.S[2]-kf*u[2]]);
+  fus.along+=(dot(h,f)-fus.along)*.2;
+  if(fus.ready){fus.v=Math.max(0,fus.v+(fus.along+fus.bias)*dt);
+   fus.hist.push([now,fus.v]);while(fus.hist.length&&fus.hist[0][0]<now-3000)fus.hist.shift()}}
+}
+function fusGps(s,dv){ // s: GPS-Geschwindigkeit m/s, dv: daraus abgeleitete Beschleunigung m/s²
+ if(fus.hn>0){const hv=fus.hs.map(q=>q/fus.hn);
+  if(Math.abs(dv)>.4&&s>1.5){
+   fus.S=fus.S.map((q,i)=>q*.97+dv*hv[i]);fus.W=fus.W*.97+Math.abs(dv)*Math.hypot(hv[0],hv[1],hv[2]);fus.n++;
+   const coh=Math.hypot(fus.S[0],fus.S[1],fus.S[2])/(fus.W||1);
+   if(!fus.ready&&fus.n>=5&&coh>.6){fus.ready=true;fus.v=s;fus.bias=0}
+   else if(fus.ready&&coh<.35)fus.ready=false;
+  }}
+ fus.hs=[0,0,0];fus.hn=0;
+ if(fus.ready){ // GPS mit dem eigenen Schätzwert von vor GPS_LAG Sekunden vergleichen, Fehler auf heute aufschalten
+  const tq=fus.last-GPS_LAG*1000,h=fus.hist.find(x=>x[0]>=tq),e=s-(h?h[1]:fus.v);
+  fus.v=Math.max(0,fus.v+.35*e);fus.hist.forEach(x=>x[1]+=.35*e);fus.bias=clamp(fus.bias+.03*e,-1,1);if(s<.3&&fus.v<1)fus.v=0}
+ else fus.v=s;
+}
+// FUSION END
+
+function startGps(){
+ if(gps.id!=null)return;
+ if(!navigator.geolocation){say('GPS wird von diesem Browser nicht unterstützt.',1);return}
+ gps.id=navigator.geolocation.watchPosition(p=>{
+  const s=p.coords.speed,now=p.timestamp;
+  if(s!=null&&s>=0){
+   if(gps.v!=null&&gps.prev){const dt=(now-gps.prev)/1000;if(dt>0)gps.dv=gps.dv*.5+((s-gps.v)/dt)*.5}
+   gps.v=s;gps.prev=now;gps.t=performance.now();fusGps(s,gps.dv);
+  }
+ },err=>say('GPS nicht verfügbar: '+err.message,1),{enableHighAccuracy:true,maximumAge:0});
+}
+function stopGps(){if(gps.id!=null){navigator.geolocation.clearWatch(gps.id);gps.id=null}}
+
+addEventListener('deviceorientation',e=>{if(e.beta==null)return;tilt.b=e.beta;tilt.t=performance.now();if(tilt.b0==null)tilt.b0=e.beta});
+addEventListener('devicemotion',e=>{
+ const a=e.acceleration,g=e.accelerationIncludingGravity;let m=null;
+ if(a&&a.x!=null)m=Math.hypot(a.x,a.y,a.z);
+ else if(g&&g.x!=null){const q=[g.x,g.y,g.z];if(!mot.g)mot.g=q;mot.g=mot.g.map((o,i)=>o*.98+q[i]*.02);m=Math.hypot(q[0]-mot.g[0],q[1]-mot.g[1],q[2]-mot.g[2])}
+ if(m!=null){mot.mag=mot.mag*.85+m*.15;mot.t=performance.now()}
+ if(g&&g.x!=null)fusMotion([g.x,g.y,g.z],a&&a.x!=null?[a.x,a.y,a.z]:null,performance.now());
+});
+
+$('start').addEventListener('click',start);
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;if(mode==='car'){if(on)startGps()}else stopGps();if(mode!=='car'&&auto&&gear<1)gear=1;ui()});
+$('engines').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;E=ENG.find(x=>x.id===b.dataset.e);if(osc)osc.setPeriodicWave(wave(E));tach();ui()});
+$('progs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P=PROG.find(x=>x.id===b.dataset.p);try{localStorage.setItem('motorsound.prog',P.id)}catch(e){}holdT=0;ui()});
+$('gbx').addEventListener('click',()=>{auto=!auto;gear=auto?1:0;v=0;ui()});
+$('cal').addEventListener('click',()=>{tilt.b0=tilt.b;mot.g=null;if(mode==='car'){fusReset();say('Fahrtrichtung wird neu gelernt.');return}say(tilt.b==null?'Noch keine Sensordaten.':'Nullpunkt gesetzt.',tilt.b==null)});
+$('vol').addEventListener('input',e=>{if(ac&&on)master.gain.setTargetAtTime(+e.target.value,ac.currentTime,.03)});
+
+const ped=$('pedal');
+const pv=e=>{const r=ped.getBoundingClientRect();pedal=clamp(1-(e.clientY-r.top)/r.height,.15,1)};
+ped.addEventListener('pointerdown',e=>{ped.setPointerCapture(e.pointerId);pv(e)});
+ped.addEventListener('pointermove',e=>{if(ped.hasPointerCapture(e.pointerId))pv(e)});
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>ped.addEventListener(t,()=>pedal=0));
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){key=1;e.preventDefault()}});
+addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='ArrowUp')key=0});
+document.addEventListener('visibilitychange',()=>{if(!ac||!on)return;if(document.hidden)ac.suspend();else{ac.resume();wake()}});
+
+setInterval(()=>{
+ if(!on)return;const now=performance.now();
+ if(mode==='tilt'&&now-tilt.t>1500)say('Keine Neigungsdaten. Seite direkt über HTTPS im Browser öffnen. Das Pedal funktioniert immer.',1);
+ else if(mode==='car'&&gps.id!=null&&now-gps.t>4000)say('Warte auf GPS-Geschwindigkeit … (im Freien, Standort erlauben)',1);
+ else if(mode==='car'&&now-mot.t>1500)say('Keine Beschleunigungsdaten – Last nur über Pedal.',1);
+ else if(mode==='car'&&!fus.ready)say('Lerne Fahrtrichtung … ein paarmal normal anfahren oder bremsen ('+Math.min(fus.n,5)+'/5).');
+ else if(mode==='car')say('Sensorfusion aktiv: GPS + Beschleunigungssensor.');
+ else if(mode!=='pedal')say('Sensoren aktiv.');
+},1000);
+
+// Schaltkennfeld: Schaltdrehzahl abhängig von der Pedalstellung (gefiltert), mit Hysterese
+let pf=0,holdT=0,blipT=0;
+const upAt=p=>P.u0+(E.red*P.uF-P.u0)*Math.pow(p,P.uX);
+const downAt=p=>P.d0+(E.red*P.dF-P.d0)*Math.pow(p,P.dX);
+function shift(kmh,p,slip){
+ if(shiftT>0||holdT>0)return;
+ const w=g=>kmh*K[g],ps=Math.max(p,pf);
+ // Kickdown: Pedal fast durchgetreten, kleinerer Gang passt noch unter die Drehzahlgrenze
+ if(p>.9&&gear>1&&w(gear)<E.red*.7&&w(gear-1)<E.red*.85){gear--;shiftT=.18;blipT=.18;holdT=.35;return}
+ // Hochschalten: Schaltpunkt erreicht und Drehzahl im nächsten Gang sicher über dem Runterschaltpunkt
+ if(gear<6&&!slip&&w(gear)>upAt(pf)&&w(gear+1)>downAt(pf)+250){
+  if(pf>.6&&ac)pop();gear++;shiftT=.26-.1*pf;holdT=.9;return}
+ // Runterschalten: unter Schaltpunkt und kleinerer Gang löst nicht sofort wieder Hochschalten aus
+ if(gear>1&&w(gear)<downAt(ps)&&(w(gear-1)<upAt(pf)-250||w(gear)<E.idle*1.15)){
+  gear--;shiftT=.22;blipT=.2;holdT=.9}
+}
+
+let last=performance.now();
+function loop(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ let t=Math.max(pedal,key),b=0;
+ if(mode==='tilt'&&tilt.b!=null&&tilt.b0!=null){const d=tilt.b0-tilt.b;t=Math.max(t,clamp((d-3)/30));b=clamp((-d-6)/25)}
+ if(mode==='car'){
+  if(fus.ready){const res=.12+.00035*v*v;t=Math.max(t,fus.along<-.6?0:clamp((fus.along+res)/3))} // Längsbeschl. + Fahrwiderstand → Last
+  else t=Math.max(t,gps.dv<-.4?0:clamp((mot.mag-.25)/2.2));
+ }
+ if(!on)t=0;
+ thr+=(t-thr)*Math.min(1,dt*12);
+ pf+=(thr-pf)*Math.min(1,dt*2);
+ if(holdT>0)holdT-=dt;
+ let te=thr;
+ if(shiftT>0){shiftT-=dt;te=blipT>0?.4:0;blipT-=dt}
+ if(cutT>0){cutT-=dt;te=0}
+ liftT=te<.03?liftT+dt:0;
+
+ if(on){
+  if(mode==='car'){
+   v+=((fus.ready?fus.v:gps.v??0)-v)*Math.min(1,dt*(fus.ready?12:2));
+   const kmh=v*3.6;
+   if(kmh<4){gear=1;rpm+=(E.idle+te*1800-rpm)*dt*3}
+   else{
+    shift(kmh,thr,false);
+    rpm+=(Math.max(E.idle,kmh*K[gear])-rpm)*Math.min(1,dt*(shiftT>0?7:14));
+   }
+  }else if(!auto){
+   gear=0;v=0;
+   const tg=E.idle+te*(E.red*1.06-E.idle);
+   rpm+=(tg-rpm)*dt*(tg>rpm?3.2:1.8)*E.resp;
+  }else{
+   if(gear<1)gear=1;
+   const kmh=v*3.6,tq=.75+.25*Math.sin(Math.PI*clamp(rpm/E.red));
+   const a=te*A[gear]*tq-(.12+.00035*v*v)-(te<.03?.5*rpm/E.red:0)-b*8;
+   v=Math.max(0,v+a*dt);
+   const slip=gear===1&&v*3.6*K[1]<E.idle+thr*2600;
+   shift(v*3.6,thr,slip);
+   const w=v*3.6*K[gear];
+   if(gear===1&&w<E.idle+te*2600)rpm+=(Math.max(w,E.idle+te*2600)-rpm)*dt*3*E.resp;
+   else rpm+=(Math.max(w,E.idle*.9)-rpm)*Math.min(1,dt*(shiftT>0?7:14));
+  }
+  if(rpm>=E.red)cutT=.05+Math.random()*.04;
+ }else rpm+=(0-rpm)*dt*2.5;
+
+ if(ac&&ac.state==='running'){
+  const T=ac.currentTime,lvl=clamp(rpm/(E.idle*.8));
+  const jit=1+(Math.random()-.5)*.014*(1+E.irr*2)*(1-te*.6);
+  osc.frequency.setTargetAtTime(Math.max(1,rpm/120)*jit,T,.015);
+  oG.gain.setTargetAtTime((.32+.68*te)*lvl,T,.03);
+  pre.gain.setTargetAtTime(.7+te*2.8,T,.04);
+  lp.frequency.setTargetAtTime(Math.min(9000,350+rpm*.32+te*3200),T,.04);
+  nbp.frequency.setTargetAtTime(500+rpm*.6,T,.05);
+  nG.gain.setTargetAtTime((.01+.09*te*rpm/E.red)*lvl,T,.05);
+  if(on&&liftT>.05&&liftT<1.6&&rpm>E.red*.45){popT-=dt;if(popT<=0){pop();popT=.04+Math.random()*.25}}
+ }
+
+ needle.setAttribute('transform',`rotate(${(270*rpm/1000/tmax).toFixed(2)} 150 150)`);
+ rpmT.textContent=(Math.round(rpm/10)*10).toLocaleString('de-DE');
+ $('kmh').textContent=Math.round(v*3.6);
+ $('gear').textContent=gear===0?'N':gear;
+ $('load').textContent=Math.round(te*100)+' %';
+ ped.style.setProperty('--p',thr.toFixed(3));
+ requestAnimationFrame(loop);
+}
+
+ui();tach();requestAnimationFrame(loop);
+}
+</script>
+</body></html>
